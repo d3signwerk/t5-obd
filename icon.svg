@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1a2532"/>
+      <stop offset="1" stop-color="#0b0f14"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- Tacho-Skala -->
+  <path d="M126.1 345 A150 150 0 1 1 385.9 345" fill="none" stroke="#243040" stroke-width="26" stroke-linecap="round"/>
+  <path d="M126.1 345 A150 150 0 0 1 256 120" fill="none" stroke="#3ccf91" stroke-width="26" stroke-linecap="round"/>
+  <path d="M256 120 A150 150 0 0 1 359.5 161" fill="none" stroke="#ff9f1c" stroke-width="26"/>
+  <path d="M359.5 161 A150 150 0 0 1 385.9 345" fill="none" stroke="#ff5a5f" stroke-width="26" stroke-linecap="round"/>
+  <!-- Nadel im Sparbereich -->
+  <line x1="256" y1="270" x2="176" y2="190" stroke="#ff9f1c" stroke-width="14" stroke-linecap="round"/>
+  <circle cx="256" cy="270" r="20" fill="#ff9f1c"/>
+  <circle cx="256" cy="270" r="8" fill="#0b0f14"/>
+  <!-- Bus-Silhouette -->
+  <path d="M182 366 L182 324 Q182 312 194 312 L298 312 Q310 312 317 322 L334 346 L334 366 Z" fill="#e8eef5"/>
+  <rect x="194" y="319" width="30" height="17" rx="3" fill="#1a2532"/>
+  <rect x="230" y="319" width="30" height="17" rx="3" fill="#1a2532"/>
+  <rect x="266" y="319" width="30" height="17" rx="3" fill="#1a2532"/>
+  <path d="M302 319 L310 319 Q313 319 315 322 L324 336 L302 336 Z" fill="#1a2532"/>
+  <circle cx="213" cy="366" r="14" fill="#0b0f14"/><circle cx="213" cy="366" r="7" fill="#8a9bb0"/>
+  <circle cx="304" cy="366" r="14" fill="#0b0f14"/><circle cx="304" cy="366" r="7" fill="#8a9bb0"/>
+</svg>
