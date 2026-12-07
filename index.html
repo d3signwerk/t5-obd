@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0f14">
+<title>T5 OBD Logger</title>
+<style>
+:root{--bg:#0b0f14;--panel:#141b24;--line:#243040;--ink:#e8eef5;--mute:#8a9bb0;--acc:#ff9f1c;--ok:#3ccf91;--bad:#ff5a5f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0}
+#st{font-size:13px;color:var(--mute)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--bad);margin-right:6px;vertical-align:middle}
+.dot.on{background:var(--ok)}
+main{padding:12px 16px 40px;max-width:900px;margin:auto}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}
+button{font:inherit;font-weight:600;min-height:48px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+button.pri{background:var(--acc);color:#1a1000;border-color:var(--acc)}
+button.rec{background:var(--bad);border-color:var(--bad);color:#fff}
+button:disabled{opacity:.4}
+.big{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.g .l{font-size:13px;color:var(--mute)}
+.g .v{font-size:clamp(30px,9vw,52px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.g .u{font-size:14px;color:var(--mute);margin-left:4px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.grid .g .v{font-size:clamp(20px,6vw,30px)}
+h2{font-size:17px;margin:22px 0 8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px}
+.row:last-child{border:0}.row b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.hint{padding:8px 10px;border-radius:8px;margin:6px 0;font-size:15px;background:#1d2a1f;border-left:4px solid var(--ok)}
+.hint.w{background:#2e2414;border-left-color:var(--acc)}
+.hint.b{background:#2e1517;border-left-color:var(--bad)}
+#log{font:12px/1.4 ui-monospace,monospace;color:var(--mute);white-space:pre-wrap;max-height:180px;overflow:auto;background:#06090d;border-radius:8px;padding:8px}
+label{font-size:14px;color:var(--mute)}
+input{font:inherit;font-size:16px;width:90px;padding:8px;border-radius:8px;border:1px solid var(--line);background:#06090d;color:var(--ink)}
+small{color:var(--mute)}
+</style>
+</head>
+<body>
+<header><h1>T5 2.5 TDI · OBD Logger</h1><div id="st"><span class="dot" id="dot"></span><span id="stt">getrennt</span></div></header>
+<main>
+<div class="btns">
+  <button class="pri" id="bConn">Verbinden</button>
+  <button id="bRec" disabled>Fahrt starten</button>
+</div>
+
+<div class="big">
+  <div class="g"><div class="l">Verbrauch aktuell</div><div><span class="v" id="vCons">–</span><span class="u" id="uCons">l/100</span></div></div>
+  <div class="g"><div class="l">Ø Fahrt</div><div><span class="v" id="vAvg">–</span><span class="u">l/100</span></div></div>
+</div>
+<div class="grid">
+  <div class="g"><div class="l">Geschw.</div><span class="v" id="vSpd">–</span><span class="u">km/h</span></div>
+  <div class="g"><div class="l">Drehzahl</div><span class="v" id="vRpm">–</span><span class="u">U/min</span></div>
+  <div class="g"><div class="l">Kühlmittel</div><span class="v" id="vClt">–</span><span class="u">°C</span></div>
+  <div class="g"><div class="l">Ladedruck</div><span class="v" id="vBst">–</span><span class="u">bar</span></div>
+  <div class="g"><div class="l">Last</div><span class="v" id="vLoad">–</span><span class="u">%</span></div>
+  <div class="g"><div class="l">Luftmasse</div><span class="v" id="vMaf">–</span><span class="u">g/s</span></div>
+</div>
+<div class="grid">
+  <div class="g"><div class="l">Strecke</div><span class="v" id="vDist">0,0</span><span class="u">km</span></div>
+  <div class="g"><div class="l">Dauer</div><span class="v" id="vDur">0:00</span></div>
+  <div class="g"><div class="l">Ansaugluft</div><span class="v" id="vIat">–</span><span class="u">°C</span></div>
+</div>
+
+<h2>Fahrtauswertung</h2>
+<div id="eval"><div class="card"><small>Noch keine Fahrt aufgezeichnet. Verbinden, „Fahrt starten“, fahren, „Fahrt beenden“.</small></div></div>
+
+<h2>Gespeicherte Fahrten</h2>
+<div id="trips"></div>
+
+<h2>Einstellungen</h2>
+<div class="card">
+  <label>Korrekturfaktor Verbrauch <input id="kf" type="number" step="0.01" value="1.00"></label><br>
+  <small>Der Verbrauch ist geschätzt (aus Last und Drehzahl). Nach einer Tankfüllung: echter Verbrauch ÷ angezeigter Verbrauch = neuer Faktor.</small>
+</div>
+
+<h2>Verbindungsprotokoll</h2>
+<div id="log"></div>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const fmt=(n,d=1)=>n==null||isNaN(n)?'–':n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+const logEl=$('log');
+function log(t){logEl.textContent+=new Date().toLocaleTimeString('de-DE')+' '+t+'\n';logEl.scrollTop=1e9}
+
+/* ---------- Speicher ---------- */
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}}};
+$('kf').value=store.get('kf',1).toFixed(2);
+$('kf').onchange=()=>store.set('kf',parseFloat($('kf').value)||1);
+const KF=()=>parseFloat($('kf').value)||1;
+
+/* ---------- BLE / ELM327 ---------- */
+const SERVICES=[0xfff0,0xffe0,0x18f0,0xffb0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2','0000fff0-0000-1000-8000-00805f9b34fb'];
+let dev,rx,tx,buf='',waiter=null,connected=false,polling=false;
+const enc=new TextEncoder(),dec=new TextDecoder();
+
+async function connect(){
+  if(!navigator.bluetooth){log('Web Bluetooth nicht verfügbar. Bitte in Chrome (Android) öffnen.');return}
+  try{
+    dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SERVICES});
+    dev.addEventListener('gattserverdisconnected',onDisc);
+    log('Gerät: '+(dev.name||'?'));
+    const srv=await dev.gatt.connect();
+    const svcs=await srv.getPrimaryServices();
+    for(const s of svcs){
+      const chs=await s.getCharacteristics();
+      for(const c of chs){
+        if(!rx&&(c.properties.notify||c.properties.indicate))rx=c;
+        if(!tx&&(c.properties.write||c.properties.writeWithoutResponse))tx=c;
+      }
+      if(rx&&tx)break;
+    }
+    if(!rx||!tx){log('Keine passenden Kanäle gefunden.');return}
+    await rx.startNotifications();
+    rx.addEventListener('characteristicvaluechanged',e=>{buf+=dec.decode(e.target.value);if(buf.includes('>')&&waiter){const r=buf;buf='';const w=waiter;waiter=null;w(r)}});
+    setStatus(true,'Adapter verbunden');
+    await init();
+  }catch(e){log('Fehler: '+e.message)}
+}
+function onDisc(){setStatus(false,'getrennt');connected=false;polling=false;rx=tx=null;if(trip)stopTrip()}
+function setStatus(on,t){$('dot').className='dot'+(on?' on':'');$('stt').textContent=t;$('bConn').textContent=on?'Trennen':'Verbinden'}
+
+function cmd(c,to=4000){
+  return new Promise(async res=>{
+    buf='';let done=false;
+    const t=setTimeout(()=>{if(!done){done=true;waiter=null;res('TIMEOUT')}},to);
+    waiter=r=>{if(!done){done=true;clearTimeout(t);res(r.replace(/>/g,'').trim())}};
+    const data=enc.encode(c+'\r');
+    try{for(let i=0;i<data.length;i+=20){const ch=data.slice(i,i+20);tx.properties.writeWithoutResponse?await tx.writeValueWithoutResponse(ch):await tx.writeValue(ch)}}
+    catch(e){done=true;clearTimeout(t);res('ERR')}
+  });
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+let baro=101,hasFuelRate=false;
+async function init(){
+  log('ATZ → '+(await cmd('ATZ',5000)).replace(/\s+/g,' '));await sleep(500);
+  for(const c of ['ATE0','ATL0','ATS0','ATH0','ATAT1','ATSP0'])log(c+' → '+(await cmd(c)).replace(/\s+/g,' '));
+  log('Verbinde mit Motor …');
+  const r=await cmd('0100',15000);log('0100 → '+r.replace(/\s+/g,' '));
+  if(!/4100/.test(r.replace(/\s/g,''))){log('Motor antwortet nicht. Zündung an?');setStatus(true,'keine ECU');return}
+  log('Protokoll: '+(await cmd('ATDPN')));
+  const b=await pid('0133');if(b)baro=b[0];
+  const f=await pid('015E');hasFuelRate=!!f;log('Kraftstoffrate (015E): '+(hasFuelRate?'ja':'nein, Schätzung aktiv'));
+  connected=true;setStatus(true,'Motor verbunden');$('bRec').disabled=false;
+  poll();
+}
+async function pid(p){
+  const r=(await cmd(p)).replace(/\s/g,'').toUpperCase();
+  const key='4'+p.slice(1);const i=r.indexOf(key);
+  if(i<0)return null;
+  const hex=r.slice(i+4).match(/.{2}/g)||[];
+  return hex.map(h=>parseInt(h,16)).filter(n=>!isNaN(n));
+}
+
+/* ---------- Messwerte ---------- */
+const cur={rpm:null,spd:null,load:null,map:null,maf:null,clt:null,iat:null,lph:null};
+function torqueMax(rpm){ // grobe Volllastkurve 2.5 TDI 130 PS (Nm)
+  if(rpm<1000)return 150; if(rpm<1500)return 150+(rpm-1000)*0.38; if(rpm<2300)return 340;
+  if(rpm<3500)return 340-(rpm-2300)*0.065; return 262*3500/rpm;
+}
+function fuelLph(){
+  if(cur.rpm==null||cur.rpm<300)return 0;
+  if(hasFuelRate&&cur.fr!=null)return cur.fr;
+  const load=(cur.load||0)/100;
+  const kw=load*torqueMax(cur.rpm)*cur.rpm/9549;
+  return (0.55+kw*0.235/0.832)*KF(); // Leerlauf-Grundverbrauch + spez. Verbrauch ~235 g/kWh
+}
+let cycle=0,last=0;
+async function poll(){
+  polling=true;
+  while(polling&&connected){
+    let v;
+    if(v=await pid('010C'))cur.rpm=(v[0]*256+v[1])/4;
+    if(v=await pid('010D'))cur.spd=v[0];
+    if(v=await pid('0104'))cur.load=v[0]*100/255;
+    if(v=await pid('010B'))cur.map=v[0];
+    if(v=await pid('0110'))cur.maf=(v[0]*256+v[1])/100;
+    if(cycle%5===0){
+      if(v=await pid('0105'))cur.clt=v[0]-40;
+      if(v=await pid('010F'))cur.iat=v[0]-40;
+      if(hasFuelRate&&(v=await pid('015E')))cur.fr=(v[0]*256+v[1])/20;
+    }
+    cycle++;
+    cur.lph=fuelLph();
+    const now=performance.now();const dt=last?(now-last)/1000:0;last=now;
+    if(trip&&dt>0&&dt<10)record(dt);
+    render();
+  }
+}
+function render(){
+  $('vSpd').textContent=fmt(cur.spd,0);$('vRpm').textContent=fmt(cur.rpm,0);
+  $('vClt').textContent=fmt(cur.clt,0);$('vIat').textContent=fmt(cur.iat,0);
+  $('vBst').textContent=cur.map!=null?fmt(Math.max(0,(cur.map-baro)/100),2):'–';
+  $('vLoad').textContent=fmt(cur.load,0);$('vMaf').textContent=fmt(cur.maf,1);
+  if(cur.spd>3){$('vCons').textContent=fmt(cur.lph/cur.spd*100,1);$('uCons').textContent='l/100'}
+  else{$('vCons').textContent=fmt(cur.lph,1);$('uCons').textContent='l/h'}
+  if(trip){
+    $('vDist').textContent=fmt(trip.km,1);
+    const s=Math.round(trip.t);$('vDur').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+    $('vAvg').textContent=trip.km>0.2?fmt(trip.l/trip.km*100,1):'–';
+  }
+}
+
+/* ---------- Fahrt ---------- */
+let trip=null,wake=null;
+function startTrip(){
+  trip={start:Date.now(),t:0,km:0,l:0,rows:[],idle:0,hiRpm:0,hiLoad:0,clt80:null,cltMax:-99,bstMax:0,bstFull:0,mafFull:0,spdMax:0};
+  $('bRec').textContent='Fahrt beenden';$('bRec').className='rec';
+  try{navigator.wakeLock&&navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{})}catch(e){}
+  log('Fahrt gestartet');
+}
+function record(dt){
+  const T=trip;T.t+=dt;T.km+=(cur.spd||0)*dt/3600;T.l+=(cur.lph||0)*dt/3600;
+  const bst=cur.map!=null?(cur.map-baro)/100:null;
+  if((cur.spd||0)<2&&cur.rpm>300)T.idle+=dt;
+  if(cur.rpm>3000)T.hiRpm+=dt;
+  if(cur.load>85)T.hiLoad+=dt;
+  if(cur.clt!=null){T.cltMax=Math.max(T.cltMax,cur.clt);if(T.clt80==null&&cur.clt>=80)T.clt80=T.t}
+  if(bst!=null)T.bstMax=Math.max(T.bstMax,bst);
+  if(cur.load>85&&cur.rpm>2000&&cur.rpm<3500){if(bst!=null)T.bstFull=Math.max(T.bstFull,bst);if(cur.maf)T.mafFull=Math.max(T.mafFull,cur.maf)}
+  T.spdMax=Math.max(T.spdMax,cur.spd||0);
+  T.rows.push([Math.round(T.t*10)/10,cur.spd,Math.round(cur.rpm||0),Math.round(cur.load||0),cur.map,cur.maf,cur.clt,cur.iat,Math.round((cur.lph||0)*100)/100]);
+}
+function stopTrip(){
+  if(!trip)return;
+  const s=summary(trip);
+  const trips=store.get('trips',[]);
+  trips.unshift({s,rows:trip.rows});
+  while(trips.length>5)trips.pop();
+  if(!store.set('trips',trips)){trips.forEach((t,i)=>{if(i>0)t.rows=[]});store.set('trips',trips)}
+  showEval(s,trip.rows);
+  trip=null;$('bRec').textContent='Fahrt starten';$('bRec').className='';
+  try{wake&&wake.release()}catch(e){}
+  renderTrips();log('Fahrt beendet');
+}
+function summary(T){
+  return {date:new Date(T.start).toLocaleString('de-DE'),min:T.t/60,km:T.km,l:T.l,avg:T.km>0.2?T.l/T.km*100:null,
+    vavg:T.t?T.km/(T.t/3600):0,vmax:T.spdMax,idlePct:T.t?T.idle/T.t*100:0,hiRpmPct:T.t?T.hiRpm/T.t*100:0,
+    hiLoadPct:T.t?T.hiLoad/T.t*100:0,clt80:T.clt80!=null?T.clt80/60:null,cltMax:T.cltMax,bstMax:T.bstMax,bstFull:T.bstFull,mafFull:T.mafFull,kf:KF()};
+}
+function hints(s){
+  const h=[];
+  if(s.min>20&&s.cltMax<80)h.push(['b','Motor kam in '+fmt(s.min,0)+' min nicht auf 80 °C (max. '+fmt(s.cltMax,0)+' °C). Thermostat prüfen lassen.']);
+  else if(s.clt80!=null&&s.clt80>15)h.push(['w','Warmlauf bis 80 °C dauerte '+fmt(s.clt80,0)+' min. Etwas lang, Thermostat im Auge behalten.']);
+  else if(s.clt80!=null)h.push(['','Warmlauf okay: 80 °C nach '+fmt(s.clt80,0)+' min.']);
+  if(s.bstFull>0&&s.bstFull<0.8)h.push(['w','Ladedruck unter Volllast nur '+fmt(s.bstFull,2)+' bar. Kann auf ein Leck (Ladeluftschlauch/-kühler) oder Turbo hindeuten.']);
+  else if(s.bstFull>=0.8)h.push(['','Ladedruck unter Volllast '+fmt(s.bstFull,2)+' bar. Unauffällig.']);
+  else h.push(['w','Keine Volllast-Phase zwischen 2000 und 3500 U/min. Ladedruck nicht bewertbar. Einmal kräftig im 3./4. Gang beschleunigen.']);
+  if(s.idlePct>15)h.push(['w','Leerlaufanteil '+fmt(s.idlePct,0)+' %. Motor bei längeren Stopps abstellen.']);
+  if(s.hiRpmPct>10)h.push(['w',fmt(s.hiRpmPct,0)+' % der Zeit über 3000 U/min. Früher hochschalten spart Diesel.']);
+  return h;
+}
+function showEval(s,rows){
+  const rowsHtml=[['Datum',s.date],['Dauer',fmt(s.min,0)+' min'],['Strecke',fmt(s.km,1)+' km'],['Verbrauch (geschätzt)',s.avg?fmt(s.avg,1)+' l/100 km':'–'],
+    ['Kraftstoff',fmt(s.l,2)+' l'],['Ø / max Geschw.',fmt(s.vavg,0)+' / '+fmt(s.vmax,0)+' km/h'],['Leerlauf',fmt(s.idlePct,0)+' %'],
+    ['> 3000 U/min',fmt(s.hiRpmPct,0)+' %'],['Volllast',fmt(s.hiLoadPct,0)+' %'],['Kühlmittel max',fmt(s.cltMax,0)+' °C'],
+    ['Ladedruck max / Volllast',fmt(s.bstMax,2)+' / '+fmt(s.bstFull,2)+' bar'],['Luftmasse Volllast max',fmt(s.mafFull,0)+' g/s']]
+    .map(r=>`<div class="row"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
+  const hs=hints(s).map(h=>`<div class="hint ${h[0]}">${h[1]}</div>`).join('');
+  $('eval').innerHTML=`<div class="card">${rowsHtml}</div>${hs}<div class="btns"><button id="bExp">Fahrt exportieren (CSV)</button></div>`;
+  $('bExp').onclick=()=>exportTrip(s,rows);
+}
+async function exportTrip(s,rows){
+  let csv='# T5 2.5 TDI 130PS OBD-Log\n';
+  for(const k in s)csv+='# '+k+': '+(typeof s[k]==='number'?Math.round(s[k]*100)/100:s[k])+'\n';
+  csv+='# baro_kpa: '+baro+'\n';
+  csv+='t_s;kmh;rpm;last_pct;map_kpa;maf_gs;kuehlmittel_c;ansaugluft_c;verbrauch_lh\n';
+  csv+=rows.map(r=>r.map(x=>x==null?'':String(x).replace('.',',')).join(';')).join('\n');
+  const name='t5-fahrt-'+s.date.replace(/[^0-9]/g,'').slice(0,12)+'.csv';
+  const file=new File([csv],name,{type:'text/csv'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:name});return}}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove();
+}
+function renderTrips(){
+  const trips=store.get('trips',[]);
+  if(!trips.length){$('trips').innerHTML='<div class="card"><small>Noch keine.</small></div>';return}
+  $('trips').innerHTML=trips.map((t,i)=>`<div class="card"><div class="row"><span>${t.s.date}</span><b>${fmt(t.s.km,1)} km · ${t.s.avg?fmt(t.s.avg,1):'–'} l/100</b></div><div class="btns"><button data-i="${i}" data-a="show">Auswertung</button>${t.rows.length?`<button data-i="${i}" data-a="exp">Export</button>`:''}</div></div>`).join('');
+}
+$('trips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=store.get('trips',[])[b.dataset.i];if(!t)return;
+  if(b.dataset.a==='show'){showEval(t.s,t.rows);$('eval').scrollIntoView({behavior:'smooth'})}else exportTrip(t.s,t.rows)};
+
+$('bConn').onclick=()=>{if(dev&&dev.gatt.connected){polling=false;dev.gatt.disconnect()}else connect()};
+$('bRec').onclick=()=>trip?stopTrip():startTrip();
+renderTrips();
+if(!navigator.bluetooth)log('Hinweis: Diese Seite braucht Chrome auf Android (Web Bluetooth).');
+}
+</script>
+</body>
+</html>
