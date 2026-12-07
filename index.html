@@ -100,12 +100,20 @@ const SERVICES=[0xfff0,0xffe0,0x18f0,0xffb0,'e7810a71-73ae-499d-8c15-faa9aef0c3f
 let dev,rx,tx,buf='',waiter=null,connected=false,polling=false;
 const enc=new TextEncoder(),dec=new TextDecoder();
 
+let manualOff=false,reconnecting=false;
+function onRx(e){buf+=dec.decode(e.target.value);if(buf.includes('>')&&waiter){const r=buf;buf='';const w=waiter;waiter=null;w(r)}}
 async function connect(){
   if(!navigator.bluetooth){log('Web Bluetooth nicht verfügbar. Bitte in Chrome (Android) öffnen.');return}
   try{
     dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SERVICES});
     dev.addEventListener('gattserverdisconnected',onDisc);
     log('Gerät: '+(dev.name||'?'));
+    manualOff=false;
+    await setup();
+  }catch(e){log('Fehler: '+e.message)}
+}
+async function setup(){
+    rx=tx=null;buf='';
     const srv=await dev.gatt.connect();
     const svcs=await srv.getPrimaryServices();
     for(const s of svcs){
@@ -118,12 +126,28 @@ async function connect(){
     }
     if(!rx||!tx){log('Keine passenden Kanäle gefunden.');return}
     await rx.startNotifications();
-    rx.addEventListener('characteristicvaluechanged',e=>{buf+=dec.decode(e.target.value);if(buf.includes('>')&&waiter){const r=buf;buf='';const w=waiter;waiter=null;w(r)}});
+    rx.removeEventListener('characteristicvaluechanged',onRx);
+    rx.addEventListener('characteristicvaluechanged',onRx);
     setStatus(true,'Adapter verbunden');
     await init();
-  }catch(e){log('Fehler: '+e.message)}
 }
-function onDisc(){setStatus(false,'getrennt');connected=false;polling=false;rx=tx=null;if(trip)stopTrip()}
+function onDisc(){
+  connected=false;polling=false;rx=tx=null;last=0;
+  if(manualOff||!dev){setStatus(false,'getrennt');if(trip)stopTrip();return}
+  setStatus(false,'Verbindung weg – verbinde neu …');log('Verbindung verloren'+(trip?' (Fahrt läuft weiter)':''));
+  reconnect();
+}
+async function reconnect(){
+  if(reconnecting)return;reconnecting=true;
+  const t0=Date.now();
+  while(!manualOff&&dev&&!connected&&Date.now()-t0<10*60*1000){
+    try{await setup();if(connected)log('Wieder verbunden');}catch(e){}
+    if(!connected)await sleep(3000);
+  }
+  reconnecting=false;
+  if(!connected&&!manualOff){setStatus(false,'getrennt');log('Neuverbindung aufgegeben');if(trip)stopTrip()}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&dev&&!connected&&!manualOff)reconnect()});
 function setStatus(on,t){$('dot').className='dot'+(on?' on':'');$('stt').textContent=t;$('bConn').textContent=on?'Trennen':'Verbinden'}
 
 function cmd(c,to=4000){
@@ -287,7 +311,7 @@ function renderTrips(){
 $('trips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=store.get('trips',[])[b.dataset.i];if(!t)return;
   if(b.dataset.a==='show'){showEval(t.s,t.rows);$('eval').scrollIntoView({behavior:'smooth'})}else exportTrip(t.s,t.rows)};
 
-$('bConn').onclick=()=>{if(dev&&dev.gatt.connected){polling=false;dev.gatt.disconnect()}else connect()};
+$('bConn').onclick=()=>{if(dev&&(dev.gatt.connected||reconnecting)){manualOff=true;polling=false;if(dev.gatt.connected)dev.gatt.disconnect();else onDisc()}else connect()};
 $('bRec').onclick=()=>trip?stopTrip():startTrip();
 renderTrips();
 if(!navigator.bluetooth)log('Hinweis: Diese Seite braucht Chrome auf Android (Web Bluetooth).');
