@@ -169,6 +169,7 @@ function fuelLph(){
   if(cur.rpm==null||cur.rpm<300)return 0;
   if(hasFuelRate&&cur.fr!=null)return cur.fr;
   const load=(cur.load||0)/100;
+  if(load<0.01&&cur.rpm>1000)return 0; // Schubabschaltung: kein Diesel
   const kw=load*torqueMax(cur.rpm)*cur.rpm/9549;
   return (0.55+kw*0.235/0.832)*KF(); // Leerlauf-Grundverbrauch + spez. Verbrauch ~235 g/kWh
 }
