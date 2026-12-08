@@ -352,7 +352,9 @@ async function vwTest(){
   const base=['ATZ','ATE0','ATL0','ATS1','ATH0','ATAT0','ATSTFF'];
   let ok=await vwSeq('KWP2000 Fast-Init, Adresse 01',[...base,'ATSP5','ATSH8101F1','ATWM8101F13E']);
   if(!ok)ok=await vwSeq('KWP2000 5-Baud-Init, Adresse 01',[...base,'ATSP4','ATIIA01','ATSH8101F1','ATWM8101F13E']);
-  if(!ok)ok=await vwSeq('Fast-Init, Header 80',[...base,'ATSP5','ATSH8001F1','ATWM8001F13E']);
+  if(!ok)ok=await vwSeq('5-Baud-Init, Adresse 01, ohne Keyword-Prüfung',[...base,'ATKW0','ATSP4','ATIIA01','ATSH8101F1','ATWM8101F13E']);
+  if(!ok)ok=await vwSeq('Fast-Init, Adresse 01, ohne Keyword-Prüfung',[...base,'ATKW0','ATSP5','ATSH8101F1','ATWM8101F13E']);
+  if(!ok)ok=await vwSeq('Fast-Init, Header C1 → 01',[...base,'ATKW0','ATSP5','ATSHC101F1','ATWMC101F13E']);
   const res=[];
   if(ok){
     for(const b of BLOCKS){
