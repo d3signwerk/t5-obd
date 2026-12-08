@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>T5 Diagnose PC</title>
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<style>
+:root{--bg:#0b0f14;--panel:#141b24;--line:#243040;--ink:#e8eef5;--mute:#8a9bb0;--acc:#ff9f1c;--ok:#3ccf91;--bad:#ff5a5f}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,"Segoe UI",Roboto,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 24px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font-size:19px;margin:0}h2{font-size:16px;margin:0 0 10px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--bad);margin-right:6px}.dot.on{background:var(--ok)}.dot.mid{background:var(--acc)}
+main{max-width:1200px;margin:auto;padding:16px 24px 48px;display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:16px}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:14px}
+button,select,input{font:inherit}
+button{font-weight:600;min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:#1c2633;color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#1a1000}button.rec{background:var(--bad);border-color:var(--bad);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+select,input[type=text]{background:#06090d;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px}
+label.chk{display:inline-flex;gap:6px;align-items:center;background:#06090d;border:1px solid var(--line);border-radius:8px;padding:6px 10px;cursor:pointer}
+small,.mute{color:var(--mute)}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:500;font-size:13px}
+td.v{font-size:18px;font-weight:700;white-space:nowrap}td.v span{font-size:12px;color:var(--mute);font-weight:400;margin-left:3px}
+td.v small{display:block;font-size:11px;font-weight:400}
+#log{font:12px/1.45 ui-monospace,Consolas,monospace;color:var(--mute);white-space:pre-wrap;max-height:260px;overflow:auto;background:#06090d;border-radius:8px;padding:8px}
+.hint{padding:8px 10px;border-radius:8px;margin:6px 0;background:#1d2a1f;border-left:4px solid var(--ok)}
+.hint.w{background:#2e2414;border-left-color:var(--acc)}.hint.b{background:#2e1517;border-left-color:var(--bad)}
+ol{padding-left:20px;margin:6px 0}li{margin:3px 0}
+.dtc{font-family:ui-monospace,Consolas,monospace}
+</style>
+</head>
+<body>
+<header>
+  <h1>T5 2.5 TDI · Diagnose am PC (KKL-Kabel)</h1>
+  <div><span class="dot" id="dot"></span><span id="st">nicht verbunden</span></div>
+</header>
+<main>
+<section>
+  <div class="card">
+    <h2>1 · Kabel verbinden</h2>
+    <div class="row">
+      <select id="baud"><option value="10400">10400 Baud (Standard)</option><option value="9600">9600 Baud</option></select>
+      <button class="pri" id="bPort">Kabel wählen</button>
+    </div>
+    <small>Nur in Chrome oder Edge unter Windows. Bluetooth-Adapter vorher aus der OBD-Buchse ziehen!</small>
+  </div>
+  <div class="card">
+    <h2>2 · Motorsteuergerät öffnen</h2>
+    <div class="row"><button class="pri" id="bOpen" disabled>Verbinden (Adresse 01)</button><button id="bDemo">Demo ansehen</button></div>
+    <div id="ecu" class="mute">Zündung an, für Messwerte Motor laufen lassen.</div>
+  </div>
+  <div class="card">
+    <h2>3 · Fehlerspeicher</h2>
+    <button id="bDtc" disabled>Fehler auslesen</button>
+    <div id="dtc"></div>
+  </div>
+  <div class="card">
+    <h2>Anleitung</h2>
+    <ol>
+      <li>KKL-Kabel in den Laptop stecken. Windows installiert den Treiber meist selbst (bei Kabeln mit CH340-Chip: Treiber „CH341SER“ installieren).</li>
+      <li>Bluetooth-Adapter aus der OBD-Buchse ziehen, KKL-Kabel einstecken.</li>
+      <li>Zündung an (oder Motor starten) → „Kabel wählen“ → den COM-Port wählen.</li>
+      <li>„Verbinden“ → dauert ca. 3 Sekunden (Aufwecken des Steuergeräts).</li>
+      <li>Gruppen wählen → „Live starten“. Für Fahrten: „Aufzeichnen“, am Ende CSV speichern.</li>
+    </ol>
+    <small>⚠️ Während der Fahrt bedient der Beifahrer den Laptop, nie der Fahrer.<br>Falls die Verbindung abbricht: Geräte-Manager → Anschlüsse → COM-Port → Eigenschaften → Anschlusseinstellungen → Erweitert → Latenzzeit auf 1 ms stellen.</small>
+  </div>
+</section>
+
+<section>
+  <div class="card">
+    <h2>4 · Messwerte</h2>
+    <div class="row" id="groups"></div>
+    <div class="row">
+      <input type="text" id="gExtra" placeholder="weitere Gruppen, z. B. 7, 15" style="width:220px">
+      <button id="bLive" disabled>Live starten</button>
+      <button id="bRec" disabled>Aufzeichnen</button>
+      <button id="bCsv" disabled>CSV speichern</button>
+      <span class="mute" id="recInfo"></span>
+    </div>
+    <table><thead><tr><th style="width:26%">Gruppe</th><th>Feld 1</th><th>Feld 2</th><th>Feld 3</th><th>Feld 4</th></tr></thead><tbody id="tb"></tbody></table>
+    <small>Feldbedeutungen sind typisch für den 2.5 TDI Pumpe-Düse und können je nach Steuergerät abweichen. Die Einheiten liefert das Steuergerät selbst.</small>
+  </div>
+  <div class="card">
+    <h2>Protokoll</h2>
+    <div class="row"><button id="bLog">Protokoll speichern</button></div>
+    <div id="log"></div>
+  </div>
+</section>
+</main>
+
+<script src="kline.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const { KLine, hex, sleep } = KLineLib;
+const GROUPS = {
+  1:  ['Grundwerte', ['Drehzahl', 'Einspritzmenge', 'Kühlmittel', '…']],
+  3:  ['Luftmasse / AGR', ['Drehzahl', 'Luftmasse Soll', 'Luftmasse Ist', 'AGR-Tastverhältnis']],
+  4:  ['Spritzbeginn', ['Drehzahl', 'Spritzbeginn', '…', '…']],
+  8:  ['Mengenbegrenzung', ['Drehzahl', 'Menge Wunsch', 'Begrenzung Drehzahl', 'Begrenzung Luftmasse']],
+  11: ['Ladedruck', ['Drehzahl', 'Ladedruck Soll', 'Ladedruck Ist', 'Tastverhältnis Ladedruckregelung']],
+  13: ['Laufruhe Zyl. 1–4', ['Zylinder 1', 'Zylinder 2', 'Zylinder 3', 'Zylinder 4']],
+  14: ['Laufruhe Zyl. 5', ['Zylinder 5', '…', '…', '…']],
+  20: ['Kühlmittel / Temperaturen', ['…', '…', '…', '…']]
+};
+const DEFAULT = [1, 3, 11, 13];
+$('groups').innerHTML = Object.keys(GROUPS).map(g => `<label class="chk"><input type="checkbox" value="${g}" ${DEFAULT.includes(+g) ? 'checked' : ''}> ${String(g).padStart(3, '0')} ${GROUPS[g][0]}</label>`).join('');
+
+let logTxt = '';
+function log(m) { const l = new Date().toLocaleTimeString('de-DE') + ' ' + m; logTxt += l + '\n'; $('log').textContent += l + '\n'; $('log').scrollTop = 1e9; }
+function status(t, c) { $('st').textContent = t; $('dot').className = 'dot' + (c ? ' ' + c : ''); }
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- Web Serial Transport ---------- */
+let port = null, reader = null, writer = null, kl = null, demo = false;
+const T = { onData: null, async write(b) { await writer.write(b); }, async setBreak(on) { await port.setSignals({ break: on }); } };
+async function openPort() {
+  if (!('serial' in navigator)) { log('Web Serial nicht verfügbar. Bitte Chrome oder Edge (Windows) verwenden.'); return; }
+  try {
+    if (!port) port = await navigator.serial.requestPort();
+    await closePort(true);
+    await port.open({ baudRate: +$('baud').value, dataBits: 8, stopBits: 1, parity: 'none', bufferSize: 4096 });
+    writer = port.writable.getWriter();
+    reader = port.readable.getReader();
+    (async () => { try { for (;;) { const { value, done } = await reader.read(); if (done) break; if (value && T.onData) T.onData(value); } } catch (e) { log('Lesefehler: ' + e.message); } })();
+    kl = new KLine(T, log); demo = false;
+    status('Kabel verbunden', 'mid'); log('Kabel geöffnet mit ' + $('baud').value + ' Baud');
+    $('bOpen').disabled = false;
+  } catch (e) { log('Fehler: ' + e.message); }
+}
+async function closePort(keep) {
+  try { if (reader) { await reader.cancel(); reader.releaseLock(); } } catch (e) {}
+  try { if (writer) writer.releaseLock(); } catch (e) {}
+  try { if (port && port.readable) await port.close(); } catch (e) {}
+  reader = writer = null;
+  if (!keep) port = null;
+}
+
+/* ---------- Ablaufsteuerung (immer nur ein Befehl gleichzeitig) ---------- */
+let queue = Promise.resolve();
+const run = fn => (queue = queue.then(fn, fn).catch(e => { log('Fehler: ' + e.message); }));
+let opened = false, live = false, lastAct = 0;
+
+async function openEcu() {
+  $('bOpen').disabled = true;
+  await run(async () => {
+    $('ecu').textContent = 'Wecke Steuergerät auf … (ca. 3 s)';
+    let r = null;
+    try { r = await kl.init5baud(0x01); }
+    catch (e) {
+      log('5-Baud-Init: ' + e.message + ' → versuche Fast-Init');
+      try { r = await kl.initFast(0x01); } catch (e2) { log('Fast-Init: ' + e2.message); }
+    }
+    if (!r) {
+      $('ecu').innerHTML = '<div class="hint b">Keine Verbindung zum Motorsteuergerät. Zündung an? Andere Baudrate probieren? Protokoll speichern und an Claude schicken.</div>';
+      status('keine Verbindung', ''); $('bOpen').disabled = false; return;
+    }
+    await kl.startSession();
+    const id = await kl.readIdent();
+    opened = true; lastAct = Date.now();
+    $('ecu').innerHTML = `<div class="hint">Verbunden · Protokoll ${esc(r.proto)}</div><div class="mute">${esc(id || '')}</div>`;
+    status('Motorsteuergerät verbunden', 'on');
+    ['bDtc', 'bLive', 'bRec'].forEach(i => $(i).disabled = false);
+    log('Steuergerät: ' + id);
+  });
+}
+
+async function readDtc() {
+  await run(async () => {
+    const c = await kl.readDTC(); lastAct = Date.now();
+    if (!c) { $('dtc').innerHTML = '<div class="hint w">Keine Antwort.</div>'; return; }
+    $('dtc').innerHTML = c.length ? c.map(x => `<div class="hint w dtc">${esc(x.code)} <small>Status ${esc(x.status)}</small></div>`).join('') : '<div class="hint">Kein Fehler gespeichert.</div>';
+    log('Fehlerspeicher: ' + (c.length ? c.map(x => x.code).join(', ') : 'leer'));
+  });
+}
+
+/* ---------- Messwerte ---------- */
+function selGroups() {
+  const g = [...document.querySelectorAll('#groups input:checked')].map(i => +i.value);
+  for (const x of $('gExtra').value.split(/[ ,;]+/)) { const n = parseInt(x, 10); if (n > 0 && n < 256 && !g.includes(n)) g.push(n); }
+  return g.sort((a, b) => a - b);
+}
+function renderRow(g, res) {
+  let tr = document.getElementById('g' + g);
+  if (!tr) { tr = document.createElement('tr'); tr.id = 'g' + g; $('tb').appendChild(tr); [...$('tb').children].sort((a, b) => a.id.slice(1) - b.id.slice(1)).forEach(r => $('tb').appendChild(r)); }
+  const info = GROUPS[g];
+  const head = `<td><b>${String(g).padStart(3, '0')}</b> ${info ? esc(info[0]) : ''}</td>`;
+  if (!res.ok) { tr.innerHTML = head + `<td colspan="4" class="mute">keine Daten (${esc(hex(res.raw).slice(0, 40))})</td>`; return; }
+  tr.innerHTML = head + [0, 1, 2, 3].map(i => {
+    const v = res.values[i]; const lbl = info ? info[1][i] : '';
+    if (!v) return '<td></td>';
+    const val = v.value != null ? v.value.toLocaleString('de-DE', { maximumFractionDigits: 2 }) : esc(v.raw);
+    return `<td class="v">${val}<span>${esc(v.unit)}</span><small class="mute">${esc(lbl)}</small></td>`;
+  }).join('');
+}
+let rec = null;
+async function liveLoop() {
+  while (live) {
+    const gs = selGroups();
+    if (!gs.length) { await sleep(300); continue; }
+    for (const g of gs) {
+      if (!live) break;
+      let res;
+      await run(async () => { res = await kl.readGroup(g); lastAct = Date.now(); });
+      if (!res) { if (!demo) { log('Verbindung verloren?'); } continue; }
+      renderRow(g, res);
+      if (rec) {
+        rec.rows.push([((Date.now() - rec.t0) / 1000).toFixed(1), g, ...[0, 1, 2, 3].flatMap(i => { const v = res.values && res.values[i]; return v ? [v.value != null ? String(v.value).replace('.', ',') : '', v.unit] : ['', '']; }), hex(res.raw)]);
+        $('recInfo').textContent = `${rec.rows.length} Messungen · ${Math.round((Date.now() - rec.t0) / 1000)} s`;
+      }
+    }
+  }
+}
+function toggleLive() {
+  live = !live;
+  $('bLive').textContent = live ? 'Live stoppen' : 'Live starten';
+  if (live) liveLoop();
+}
+function toggleRec() {
+  if (!rec) {
+    rec = { t0: Date.now(), rows: [] };
+    $('bRec').textContent = 'Aufzeichnung beenden'; $('bRec').className = 'rec';
+    if (!live) toggleLive();
+    log('Aufzeichnung gestartet');
+  } else {
+    $('bRec').textContent = 'Aufzeichnen'; $('bRec').className = '';
+    lastRec = rec; rec = null; $('bCsv').disabled = false;
+    log('Aufzeichnung beendet: ' + lastRec.rows.length + ' Messungen');
+  }
+}
+let lastRec = null;
+function download(name, text, type) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function saveCsv() {
+  const r = rec || lastRec; if (!r) return;
+  const d = new Date(r.t0);
+  let csv = '# T5 2.5 TDI Messwertblöcke (KKL)\n# Start: ' + d.toLocaleString('de-DE') + '\n# Steuergerät: ' + ($('ecu').textContent || '').replace(/\n/g, ' ') + '\n';
+  csv += 't_s;gruppe;w1;e1;w2;e2;w3;e3;w4;e4;rohdaten\n' + r.rows.map(x => x.join(';')).join('\n');
+  const stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
+  download('t5-messwerte-' + stamp + '.csv', csv, 'text/csv');
+}
+
+/* Verbindung halten, wenn nichts abgefragt wird */
+setInterval(() => { if (opened && !live && !demo && Date.now() - lastAct > 1500) run(async () => { await kl.keepAlive(); lastAct = Date.now(); }); }, 1000);
+
+/* ---------- Demo ohne Kabel ---------- */
+function startDemo() {
+  demo = true; opened = true;
+  let t = 0;
+  kl = {
+    async readGroup(g) {
+      await sleep(120); t += 0.05;
+      const rpm = 1800 + Math.sin(t) * 600, f = (v, u) => ({ value: Math.round(v * 10) / 10, unit: u });
+      const m = { 1: [f(rpm, '/min'), f(18 + Math.sin(t) * 6, 'mg/H'), f(86, '°C'), f(1.4, 'V')],
+        3: [f(rpm, '/min'), f(620 + Math.sin(t) * 80, 'mg/H'), f(600 + Math.sin(t + .3) * 90, 'mg/H'), f(40 + Math.cos(t) * 20, '%')],
+        11: [f(rpm, '/min'), f(1650 + Math.sin(t) * 300, 'mbar'), f(1600 + Math.sin(t + .2) * 320, 'mbar'), f(62, '%')],
+        13: [f(0.4, 'mg/H'), f(-0.3, 'mg/H'), f(0.6, 'mg/H'), f(-0.5, 'mg/H')] }[g];
+      return m ? { ok: true, values: m, raw: [] } : { ok: false, raw: [0x7F, 0x21, 0x12] };
+    },
+    async readDTC() { await sleep(200); return [{ code: '01025 (Demo)', status: 35 }]; },
+    async keepAlive() {}
+  };
+  $('ecu').innerHTML = '<div class="hint w">Demo-Modus · Werte sind erfunden</div>';
+  status('Demo', 'mid');
+  ['bDtc', 'bLive', 'bRec'].forEach(i => $(i).disabled = false);
+}
+
+$('bPort').onclick = openPort;
+$('bOpen').onclick = openEcu;
+$('bDemo').onclick = startDemo;
+$('bDtc').onclick = readDtc;
+$('bLive').onclick = toggleLive;
+$('bRec').onclick = toggleRec;
+$('bCsv').onclick = saveCsv;
+$('bLog').onclick = () => download('t5-diagnose-protokoll.txt', logTxt, 'text/plain');
+$('baud').onchange = () => { if (port) { opened = false; log('Baudrate geändert – bitte erneut „Kabel wählen“'); } };
+if (!('serial' in navigator)) log('Hinweis: Diese Seite braucht Chrome oder Edge am PC (Web Serial).');
+}
+</script>
+</body>
+</html>
