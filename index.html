@@ -83,6 +83,13 @@ small{color:var(--mute)}
   <small>Der Verbrauch ist geschätzt (aus Last und Drehzahl). Nach einer Tankfüllung: echter Verbrauch ÷ angezeigter Verbrauch = neuer Faktor.</small>
 </div>
 
+<h2>VW-Messwerte (Test)</h2>
+<div class="card">
+  <small>Versucht, die VW-eigenen Messwertblöcke (Ladedruck Soll/Ist, Luftmasse Soll/Ist, Einspritzmenge …) direkt vom Motorsteuergerät zu lesen. Nur im Stand, Zündung an, am besten Motor im Leerlauf. Dauert ca. 1 Minute.</small>
+  <div class="btns"><button id="bVw" disabled>VW-Test starten</button><button id="bVwExp" disabled>Ergebnis exportieren</button></div>
+  <div id="vwOut"></div>
+</div>
+
 <h2>Verbindungsprotokoll</h2>
 <div id="log"></div>
 </main>
@@ -177,7 +184,7 @@ async function init(){
   log('Protokoll: '+(await cmd('ATDPN')));
   const b=await pid('0133');if(b)baro=b[0];
   const f=await pid('015E');hasFuelRate=!!f;log('Kraftstoffrate (015E): '+(hasFuelRate?'ja':'nein, Schätzung aktiv'));
-  connected=true;setStatus(true,'Motor verbunden');$('bRec').disabled=false;
+  connected=true;setStatus(true,'Motor verbunden');$('bRec').disabled=false;$('bVw').disabled=false;
   poll();
 }
 async function pid(p){
@@ -202,9 +209,12 @@ function fuelLph(){
   const kw=load*torqueMax(cur.rpm)*cur.rpm/9549;
   return (0.55+kw*0.235/0.832)*KF(); // Leerlauf-Grundverbrauch + spez. Verbrauch ~235 g/kWh
 }
-let cycle=0,last=0;
+let cycle=0,last=0,pollBusy=false;
 async function poll(){
-  polling=true;
+  polling=true;pollBusy=true;
+  try{await pollLoop()}finally{pollBusy=false}
+}
+async function pollLoop(){
   while(polling&&connected){
     let v;
     if(v=await pid('010C'))cur.rpm=(v[0]*256+v[1])/4;
@@ -315,6 +325,61 @@ function renderTrips(){
 }
 $('trips').onclick=e=>{const b=e.target.closest('button');if(!b)return;const t=store.get('trips',[])[b.dataset.i];if(!t)return;
   if(b.dataset.a==='show'){showEval(t.s,t.rows);$('eval').scrollIntoView({behavior:'smooth'})}else exportTrip(t.s,t.rows)};
+
+/* ---------- VW-Test (KWP2000 über K-Line) ---------- */
+const VWT={1:['U/min',(a,b)=>a*b/5],2:['%',(a,b)=>a*0.002*b],3:['°',(a,b)=>0.002*a*b],5:['°C',(a,b)=>a*(b-100)*0.1],6:['V',(a,b)=>0.001*a*b],
+  7:['km/h',(a,b)=>0.01*a*b],8:['',(a,b)=>0.1*a*b],0x12:['mbar',(a,b)=>0.04*a*b],0x13:['l',(a,b)=>a*b*0.01],0x14:['%',(a,b)=>a*(b-128)/128],
+  0x15:['V',(a,b)=>0.001*a*b],0x16:['ms',(a,b)=>0.001*a*b],0x17:['%',(a,b)=>b/256*a],0x19:['g/s',(a,b)=>b*1.421+a/182],0x1A:['°C',(a,b)=>b-a],
+  0x21:['%',(a,b)=>a?100*b/a:0],0x22:['kW',(a,b)=>(b-128)*0.01*a],0x31:['mg/H',(a,b)=>b/4*a*0.1],0x33:['mg/H',(a,b)=>(b-128)/255*a]};
+const BLOCKS=[1,3,4,8,11,13];
+let vwLog='';
+function vw(t){vwLog+=t+'\n';log(t)}
+async function vwSeq(label,setup){
+  vw('--- Versuch: '+label+' ---');
+  for(const c of setup)vw(c+' → '+(await cmd(c,8000)).replace(/\s+/g,' '));
+  const r=(await cmd('1089',10000)).replace(/\s+/g,' ');vw('1089 (Diagnosesitzung) → '+r);
+  if(!/50/.test(r.replace(/\s/g,''))){
+    const r2=(await cmd('81',10000)).replace(/\s+/g,' ');vw('81 (StartCommunication) → '+r2);
+    if(!/C1/.test(r2.replace(/\s/g,'')))return false;
+  }
+  return true;
+}
+async function vwTest(){
+  if(trip){vw('Bitte erst die Fahrt beenden.');return}
+  $('bVw').disabled=true;$('vwOut').innerHTML='<small>Läuft … bitte warten.</small>';vwLog='VW-Test '+new Date().toLocaleString('de-DE')+'\n';
+  polling=false;for(let i=0;i<50&&pollBusy;i++)await sleep(100);
+  vw('Protokoll bisher: '+(await cmd('ATDPN')));
+  const base=['ATZ','ATE0','ATL0','ATS1','ATH0','ATAT0','ATSTFF'];
+  let ok=await vwSeq('KWP2000 Fast-Init, Adresse 01',[...base,'ATSP5','ATSH8101F1','ATWM8101F13E']);
+  if(!ok)ok=await vwSeq('KWP2000 5-Baud-Init, Adresse 01',[...base,'ATSP4','ATIIA01','ATSH8101F1','ATWM8101F13E']);
+  if(!ok)ok=await vwSeq('Fast-Init, Header 80',[...base,'ATSP5','ATSH8001F1','ATWM8001F13E']);
+  const res=[];
+  if(ok){
+    for(const b of BLOCKS){
+      const id=b.toString(16).toUpperCase().padStart(2,'0');
+      const raw=(await cmd('21'+id,8000));vw('21'+id+' → '+raw.replace(/\s+/g,' '));
+      const hex=raw.replace(/\s/g,'').toUpperCase();const i=hex.indexOf('61'+id);
+      if(i<0){res.push([b,null]);continue}
+      const by=(hex.slice(i+4).match(/.{2}/g)||[]).map(h=>parseInt(h,16));
+      const vals=[];for(let k=0;k+2<by.length&&vals.length<4;k+=3){const [t,a,c]=[by[k],by[k+1],by[k+2]];const d=VWT[t];vals.push(d?fmt(d[1](a,c),2)+' '+d[0]:'Typ '+t+': '+a+'/'+c)}
+      res.push([b,vals]);
+    }
+  }
+  const okBlocks=res.filter(r=>r[1]).length;
+  $('vwOut').innerHTML=ok&&okBlocks
+    ?`<div class="hint">Das Motorsteuergerät antwortet! ${okBlocks} von ${BLOCKS.length} Blöcken gelesen. Bitte exportieren und an Claude schicken.</div>`+res.map(r=>`<div class="row"><span>Block ${String(r[0]).padStart(3,'0')}</span><b>${r[1]?r[1].join(' · '):'keine Antwort'}</b></div>`).join('')
+    :`<div class="hint b">Keine Antwort auf die VW-Befehle. Bitte trotzdem exportieren und an Claude schicken – das Protokoll zeigt, woran es liegt.</div>`;
+  $('bVwExp').disabled=false;
+  vw('--- Zurück zum Normalbetrieb ---');
+  connected=false;await init();
+  $('bVw').disabled=!connected;
+}
+$('bVw').onclick=vwTest;
+$('bVwExp').onclick=async()=>{
+  const file=new File([vwLog],'t5-vw-test.txt',{type:'text/plain'});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'t5-vw-test.txt'});return}}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download='t5-vw-test.txt';document.body.appendChild(a);a.click();a.remove();
+};
 
 $('bConn').onclick=()=>{if(dev&&(dev.gatt.connected||reconnecting)){manualOff=true;polling=false;if(dev.gatt.connected)dev.gatt.disconnect();else onDisc()}else connect()};
 $('bRec').onclick=()=>trip?stopTrip():startTrip();
