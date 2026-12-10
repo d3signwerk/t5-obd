@@ -29,7 +29,7 @@ const F = {
 };
 function decodeTriplets(bytes) {
   const out = [];
-  for (let i = 0; i + 2 < bytes.length && out.length < 4; i += 3) {
+  for (let i = 0; i + 2 < bytes.length && out.length < 8; i += 3) {
     const t = bytes[i], a = bytes[i + 1], b = bytes[i + 2];
     const f = F[t];
     if (f) { const v = f[0](a, b); out.push({ type: t, a, b, value: Math.round(v * 1000) / 1000, unit: f[1] }); }

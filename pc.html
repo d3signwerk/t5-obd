@@ -85,7 +85,7 @@ ol{padding-left:20px;margin:6px 0}li{margin:3px 0}
       <button id="bCsv" disabled>CSV speichern</button>
       <span class="mute" id="recInfo"></span>
     </div>
-    <table><thead><tr><th style="width:26%">Gruppe</th><th>Feld 1</th><th>Feld 2</th><th>Feld 3</th><th>Feld 4</th></tr></thead><tbody id="tb"></tbody></table>
+    <table><thead><tr><th style="width:26%">Gruppe</th><th>Feld 1</th><th>Feld 2</th><th>Feld 3</th><th>Feld 4</th><th>Feld 5</th></tr></thead><tbody id="tb"></tbody></table>
     <small>Feldbedeutungen sind typisch für den 2.5 TDI Pumpe-Düse und können je nach Steuergerät abweichen. Die Einheiten liefert das Steuergerät selbst.</small>
   </div>
   <div class="card">
@@ -96,7 +96,7 @@ ol{padding-left:20px;margin:6px 0}li{margin:3px 0}
 </section>
 </main>
 
-<script src="kline.js?v=5"></script>
+<script src="kline.js?v=6"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -107,7 +107,7 @@ const GROUPS = {
   4:  ['Spritzbeginn', ['Drehzahl', 'Spritzbeginn', '…', '…']],
   8:  ['Mengenbegrenzung', ['Drehzahl', 'Menge Wunsch', 'Begrenzung Drehzahl', 'Begrenzung Luftmasse']],
   11: ['Ladedruck', ['Drehzahl', 'Ladedruck Soll', 'Ladedruck Ist', 'Tastverhältnis Ladedruckregelung']],
-  13: ['Laufruhe Zyl. 1–4', ['Zylinder 1', 'Zylinder 2', 'Zylinder 3', 'Zylinder 4']],
+  13: ['Laufruhe Zyl. 1–5', ['Zylinder 1', 'Zylinder 2', 'Zylinder 3', 'Zylinder 4', 'Zylinder 5']],
   14: ['Laufruhe Zyl. 5', ['Zylinder 5', '…', '…', '…']],
   20: ['Kühlmittel / Temperaturen', ['…', '…', '…', '…']]
 };
@@ -211,9 +211,10 @@ function renderRow(g, res) {
   if (!tr) { tr = document.createElement('tr'); tr.id = 'g' + g; $('tb').appendChild(tr); [...$('tb').children].sort((a, b) => a.id.slice(1) - b.id.slice(1)).forEach(r => $('tb').appendChild(r)); }
   const info = GROUPS[g];
   const head = `<td><b>${String(g).padStart(3, '0')}</b> ${info ? esc(info[0]) : ''}</td>`;
-  if (!res.ok) { tr.innerHTML = head + `<td colspan="4" class="mute">keine Daten (${esc(hex(res.raw).slice(0, 40))})</td>`; return; }
-  tr.innerHTML = head + [0, 1, 2, 3].map(i => {
-    const v = res.values[i]; const lbl = info ? info[1][i] : '';
+  if (!res.ok) { tr.innerHTML = head + `<td colspan="5" class="mute">keine Daten (${esc(hex(res.raw).slice(0, 40))})</td>`; return; }
+  tr.innerHTML = head + [0, 1, 2, 3, 4].map(i => {
+    const v = res.values[i]; const lbl = info ? (info[1][i] || '') : '';
+    if (v && (v.type === 0x25 || v.type === 0x10)) return '<td></td>';
     if (!v) return '<td></td>';
     const val = v.value != null ? v.value.toLocaleString('de-DE', { maximumFractionDigits: 2 }) : esc(v.raw);
     return `<td class="v">${val}<span>${esc(v.unit)}</span><small class="mute">${esc(lbl)}</small></td>`;
@@ -243,7 +244,7 @@ async function liveLoop() {
       fails = 0;
       renderRow(g, res);
       if (rec) {
-        rec.rows.push([((Date.now() - rec.t0) / 1000).toFixed(1), g, ...[0, 1, 2, 3].flatMap(i => { const v = res.values && res.values[i]; return v ? [v.value != null ? String(v.value).replace('.', ',') : '', v.unit] : ['', '']; }), hex(res.raw)]);
+        rec.rows.push([((Date.now() - rec.t0) / 1000).toFixed(1), g, ...[0, 1, 2, 3, 4].flatMap(i => { const v = res.values && res.values[i]; return v ? [v.value != null ? String(v.value).replace('.', ',') : '', v.unit] : ['', '']; }), hex(res.raw)]);
         $('recInfo').textContent = `${rec.rows.length} Messungen · ${Math.round((Date.now() - rec.t0) / 1000)} s`;
       }
     }
@@ -275,7 +276,7 @@ function saveCsv() {
   const r = rec || lastRec; if (!r) return;
   const d = new Date(r.t0);
   let csv = '# T5 2.5 TDI Messwertblöcke (KKL)\n# Start: ' + d.toLocaleString('de-DE') + '\n# Steuergerät: ' + ($('ecu').textContent || '').replace(/\n/g, ' ') + '\n';
-  csv += 't_s;gruppe;w1;e1;w2;e2;w3;e3;w4;e4;rohdaten\n' + r.rows.map(x => x.join(';')).join('\n');
+  csv += 't_s;gruppe;w1;e1;w2;e2;w3;e3;w4;e4;w5;e5;rohdaten\n' + r.rows.map(x => x.join(';')).join('\n');
   const stamp = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + String(d.getHours()).padStart(2, '0') + String(d.getMinutes()).padStart(2, '0');
   download('t5-messwerte-' + stamp + '.csv', csv, 'text/csv');
 }
