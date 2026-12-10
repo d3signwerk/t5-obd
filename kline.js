@@ -112,7 +112,8 @@ class KLine {
   /* ---------- KWP2000 ---------- */
   async kwp(data, p3 = 60) {
     if (p3) await sleep(p3);
-    const msg = data.length < 64 ? [0x80 | data.length, this.addr, 0xF1, ...data] : [0x80, this.addr, 0xF1, data.length, ...data];
+    const tgt = this.target != null ? this.target : this.addr;
+    const msg = data.length < 64 ? [0x80 | data.length, tgt, 0xF1, ...data] : [0x80, tgt, 0xF1, data.length, ...data];
     msg.push(msg.reduce((s, b) => (s + b) & 0xFF, 0));
     this.clear();
     const echo = await this.write(msg);
@@ -175,9 +176,17 @@ class KLine {
   /* ---------- Gemeinsame Funktionen ---------- */
   async startSession() {
     if (this.proto !== 'KWP2000') return true;
-    const r = await this.kwp([0x10, 0x89]);
-    this.log('Diagnosesitzung 10 89 → ' + (r ? hex(r) : 'keine Antwort'));
-    return !!(r && r[0] === 0x50);
+    // Zieladresse im KWP-Kopf: 0x10 (KWP2000-Motor), sonst Init-Adresse
+    for (const tgt of [0x10, this.addr, 0x11]) {
+      this.target = tgt;
+      let r = await this.kwp([0x10, 0x89]);
+      this.log(`Diagnosesitzung 10 89 an Adresse ${hex([tgt])} → ` + (r ? hex(r) : 'keine Antwort'));
+      if (r) return r[0] === 0x50;
+      r = await this.kwp([0x1A, 0x9B]);
+      if (r) { this.log(`Steuergerät antwortet auf Adresse ${hex([tgt])}`); return true; }
+    }
+    this.target = 0x10;
+    return false;
   }
   async readIdent() {
     if (this.proto === 'KW1281') return this.ecuInfo.join(' | ');
