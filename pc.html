@@ -148,8 +148,24 @@ let queue = Promise.resolve();
 const run = fn => (queue = queue.then(fn, fn).catch(e => { log('Fehler: ' + e.message); }));
 let opened = false, live = false, lastAct = 0;
 
+async function ensurePort() {
+  if (port && port.readable && writer) return true;
+  log('Kabel-Verbindung war geschlossen – öffne neu …');
+  try {
+    const ports = await navigator.serial.getPorts();
+    if (!port || !ports.includes(port)) port = ports[0] || null;
+    if (!port) { log('Kein freigegebenes Kabel gefunden – bitte „Kabel wählen“.'); return false; }
+    await openPort();
+    return !!(port && port.readable);
+  } catch (e) { log('Neu öffnen fehlgeschlagen: ' + e.message); return false; }
+}
+if ('serial' in navigator) {
+  navigator.serial.addEventListener('disconnect', () => { log('Kabel wurde vom Laptop getrennt'); reader = writer = null; opened = false; live = false; $('bLive').textContent = 'Live starten'; status('Kabel getrennt', ''); });
+  navigator.serial.addEventListener('connect', () => log('Kabel wieder eingesteckt – bei Bedarf „Verbinden“ klicken'));
+}
 async function openEcu() {
   $('bOpen').disabled = true;
+  if (!demo && !(await ensurePort())) { $('bOpen').disabled = false; return; }
   await run(async () => {
     $('ecu').textContent = 'Wecke Steuergerät auf … (ca. 3 s)';
     let r = null;
