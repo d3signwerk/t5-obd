@@ -115,10 +115,13 @@ class KLine {
     const tgt = this.target != null ? this.target : this.addr;
     const msg = data.length < 64 ? [0x80 | data.length, tgt, 0xF1, ...data] : [0x80, tgt, 0xF1, data.length, ...data];
     msg.push(msg.reduce((s, b) => (s + b) & 0xFF, 0));
+    // warten, bis die Leitung ruhig ist (keine verspätete Antwort mehr unterwegs)
+    for (let i = 0; i < 20; i++) { const n = this.rx.length; await sleep(25); if (this.rx.length === n) break; }
+    if (this.rx.length) this.log('Verworfen (verspätet): ' + hex(this.rx));
     this.clear();
     const echo = await this.write(msg);
     if (hex(echo) !== hex(msg)) this.log('Echo weicht ab: gesendet ' + hex(msg) + ' / Echo ' + hex(echo));
-    const r = await this.kwpRecv(1500);
+    const r = await this.kwpRecv(3000);
     if (!r) this.log('Keine Antwort auf ' + hex(data) + (this.rx.length ? ' (empfangen: ' + hex(this.rx) + ')' : ''));
     return r;
   }
@@ -218,7 +221,12 @@ class KLine {
       }
       return codes;
     }
-    const r = await this.kwp([0x18, 0x02, 0xFF, 0x00]);
+    let r = null;
+    for (const req of [[0x18, 0x02, 0xFF, 0x00], [0x18, 0x00, 0xFF, 0x00], [0x18, 0x02, 0x00, 0x00], [0x18, 0x00, 0x00, 0x00]]) {
+      r = await this.kwp(req);
+      this.log('Fehlerspeicher-Anfrage ' + hex(req) + ' → ' + (r ? hex(r) : 'keine Antwort'));
+      if (r && r[0] === 0x58) break;
+    }
     if (!r || r[0] !== 0x58) return r ? [{ code: 'Antwort ' + hex(r), status: 0 }] : null;
     const n = r[1], codes = [];
     for (let i = 0; i < n; i++) {

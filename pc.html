@@ -96,7 +96,7 @@ ol{padding-left:20px;margin:6px 0}li{margin:3px 0}
 </section>
 </main>
 
-<script src="kline.js?v=4"></script>
+<script src="kline.js?v=5"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -124,6 +124,7 @@ let port = null, reader = null, writer = null, kl = null, demo = false;
 const T = { onData: null, async write(b) { await writer.write(b); }, async setBreak(on) { await port.setSignals({ break: on }); } };
 async function openPort() {
   if (!('serial' in navigator)) { log('Web Serial nicht verfügbar. Bitte Chrome oder Edge (Windows) verwenden.'); return; }
+  if (live) { live = false; $('bLive').textContent = 'Live starten'; await queue; }
   try {
     if (!port) port = await navigator.serial.requestPort();
     await closePort(true);
@@ -218,7 +219,7 @@ function renderRow(g, res) {
     return `<td class="v">${val}<span>${esc(v.unit)}</span><small class="mute">${esc(lbl)}</small></td>`;
   }).join('');
 }
-let rec = null;
+let rec = null, fails = 0;
 async function liveLoop() {
   while (live) {
     const gs = selGroups();
@@ -227,7 +228,19 @@ async function liveLoop() {
       if (!live) break;
       let res;
       await run(async () => { res = await kl.readGroup(g); lastAct = Date.now(); });
-      if (!res) { if (!demo) { log('Verbindung verloren?'); } continue; }
+      if (!res || (!res.ok && !(res.raw && res.raw.length))) {
+        fails++;
+        if (fails >= 3 && !demo) {
+          log('Steuergerät antwortet nicht mehr – baue Verbindung neu auf …'); status('verbinde neu …', 'mid');
+          await run(async () => {
+            try { await sleep(2600); await kl.init5baud(0x01); await kl.startSession(); log('Verbindung wieder aufgebaut'); status('Motorsteuergerät verbunden', 'on'); }
+            catch (e) { log('Neuaufbau fehlgeschlagen: ' + e.message); }
+          });
+          fails = 0;
+        }
+        continue;
+      }
+      fails = 0;
       renderRow(g, res);
       if (rec) {
         rec.rows.push([((Date.now() - rec.t0) / 1000).toFixed(1), g, ...[0, 1, 2, 3].flatMap(i => { const v = res.values && res.values[i]; return v ? [v.value != null ? String(v.value).replace('.', ',') : '', v.unit] : ['', '']; }), hex(res.raw)]);
