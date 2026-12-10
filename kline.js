@@ -42,7 +42,7 @@ class KLine {
   constructor(transport, log) {
     this.t = transport; this.log = log || (() => {});
     this.rx = []; this.waiter = null; this.proto = null; this.addr = 0x01; this.counter = 0;
-    this.ecuInfo = []; this.busy = false;
+    this.ecuInfo = []; this.busy = false; this.p4 = 5;
     transport.onData = bytes => { for (const b of bytes) this.rx.push(b); if (this.waiter) { const w = this.waiter; this.waiter = null; w(); } };
   }
   clear() { this.rx = []; }
@@ -56,9 +56,11 @@ class KLine {
     }
     return this.rx.splice(0, n);
   }
-  async write(bytes) {               // schreibt und verwirft das K-Line-Echo
-    await this.t.write(new Uint8Array(bytes));
-    const echo = await this.readN(bytes.length, 150 + bytes.length * 2);
+  async write(bytes) {               // schreibt (mit Pause zwischen den Bytes) und verwirft das K-Line-Echo
+    if (bytes.length > 1 && this.p4 > 0) {
+      for (const b of bytes) { await this.t.write(new Uint8Array([b])); await sleep(this.p4); }
+    } else await this.t.write(new Uint8Array(bytes));
+    const echo = await this.readN(bytes.length, 150 + bytes.length * (2 + this.p4));
     if (!echo) throw new Error('Kein Echo vom Kabel – ist das KKL-Kabel richtig eingesteckt (Zündung an)?');
     return echo;
   }
@@ -113,8 +115,11 @@ class KLine {
     const msg = data.length < 64 ? [0x80 | data.length, this.addr, 0xF1, ...data] : [0x80, this.addr, 0xF1, data.length, ...data];
     msg.push(msg.reduce((s, b) => (s + b) & 0xFF, 0));
     this.clear();
-    await this.write(msg);
-    return this.kwpRecv(1500);
+    const echo = await this.write(msg);
+    if (hex(echo) !== hex(msg)) this.log('Echo weicht ab: gesendet ' + hex(msg) + ' / Echo ' + hex(echo));
+    const r = await this.kwpRecv(1500);
+    if (!r) this.log('Keine Antwort auf ' + hex(data) + (this.rx.length ? ' (empfangen: ' + hex(this.rx) + ')' : ''));
+    return r;
   }
   async kwpRecv(timeout) {
     for (;;) {

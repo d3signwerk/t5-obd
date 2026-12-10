@@ -53,6 +53,7 @@ ol{padding-left:20px;margin:6px 0}li{margin:3px 0}
   <div class="card">
     <h2>2 · Motorsteuergerät öffnen</h2>
     <div class="row"><button class="pri" id="bOpen" disabled>Verbinden (Adresse 01)</button><button id="bDemo">Demo ansehen</button></div>
+    <div class="row"><small>Byte-Pause:</small><select id="p4"><option value="5">5 ms (Standard)</option><option value="10">10 ms</option><option value="15">15 ms</option><option value="0">keine</option></select></div>
     <div id="ecu" class="mute">Zündung an, für Messwerte Motor laufen lassen.</div>
   </div>
   <div class="card">
@@ -95,7 +96,7 @@ ol{padding-left:20px;margin:6px 0}li{margin:3px 0}
 </section>
 </main>
 
-<script src="kline.js"></script>
+<script src="kline.js?v=3"></script>
 <script>
 {
 const $ = id => document.getElementById(id);
@@ -166,6 +167,7 @@ if ('serial' in navigator) {
 async function openEcu() {
   $('bOpen').disabled = true;
   if (!demo && !(await ensurePort())) { $('bOpen').disabled = false; return; }
+  kl.p4 = +$('p4').value; log('Byte-Pause ' + kl.p4 + ' ms');
   await run(async () => {
     $('ecu').textContent = 'Wecke Steuergerät auf … (ca. 3 s)';
     let r = null;
